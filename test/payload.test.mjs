@@ -1,0 +1,12 @@
+import assert from 'node:assert';
+import { buildPayload, newStudentKeys, verifyPayload } from '../src/payload.js';
+const me = await newStudentKeys(), other = await newStudentKeys(), keys = new Map([[1, me.publicKey]]);
+const base = { studentNo: 1, eventId: 7, time: 1000000 };
+const why = async (bytes, event = 7, now = 1000000) => (await verifyPayload(bytes, keys, event, now)).why ?? 'accepted';
+const good = await buildPayload(base, me.privateKey);
+assert.equal(await why(good), 'accepted');
+assert.equal(await why(good, 7, 1000121), 'code expired');
+assert.equal(await why(good, 8), 'wrong event');
+assert.equal(await why(await buildPayload(base, other.privateKey)), 'bad signature');
+assert.equal(await why(await buildPayload({ ...base, studentNo: 2 }, me.privateKey)), 'unknown student');
+console.log('payload checks passed: expired, wrong event, forged and unknown codes are rejected');
