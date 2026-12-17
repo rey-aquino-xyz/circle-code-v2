@@ -1,5 +1,12 @@
-# Simulates a camera looking at a phone screen. Same random settings for both code types.
-import os, sys, numpy as np, cv2
+# Simulates a camera looking at a phone screen. Same random settings for every code type.
+# Default: circle and QR codes in test/out. Options pick other code types, conditions and folders.
+import argparse, os, numpy as np, cv2
+ap = argparse.ArgumentParser()
+ap.add_argument('--dir', default='test/out', help='folder holding src/; results go in c0, c1, ...')
+ap.add_argument('--kinds', default='circle,qr', help='image name prefixes in src/')
+ap.add_argument('--only', default='', help='comma-separated condition numbers, as in c0, c1, ... (default: all)')
+ap.add_argument('--count', type=int, default=0, help='at most this many images per condition')
+args = ap.parse_args()
 
 def shot(img, seed, size=(420, 600), tilt=(0, 30), blur=(0, 1.2), noise=(0, 6), glare=0.0, cover=0.0, contrast=(0.8, 1.0)):
     r = np.random.default_rng(seed)
@@ -50,12 +57,15 @@ CONDITIONS = {
     '12% covered':        (100, dict(cover=.12)),
     'low contrast':       (100, dict(contrast=(.3, .3))),
 }
+only = [int(n) for n in args.only.split(',') if n]
 for c, (name, (count, kw)) in enumerate(CONDITIONS.items()):
-    d = f'test/out/c{c}'
+    if only and c not in only: continue
+    count = min(count, args.count) if args.count else count
+    d = f'{args.dir}/c{c}'
     os.makedirs(d, exist_ok=True)
     open(f'{d}/name', 'w').write(f'{count}\t{name}')
-    for kind in ('circle', 'qr'):
+    for kind in args.kinds.split(','):
         for i in range(count):
-            src = cv2.imread(f'test/out/src/{kind}_{i}.png', 0)
+            src = cv2.imread(f'{args.dir}/src/{kind}_{i}.png', 0)
             cv2.imwrite(f'{d}/{kind}_{i}.png', shot(src, 1000 * c + i, **kw), [cv2.IMWRITE_PNG_COMPRESSION, 1])
 print('images ready')

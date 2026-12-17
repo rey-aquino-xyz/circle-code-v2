@@ -12,7 +12,9 @@
     "test": "test"
   },
   "scripts": {
-    "test": "node test/rs.test.mjs && node test/payload.test.mjs && node test/format.test.mjs && node test/make.mjs && python3 test/degrade.py && node test/read.mjs && node test/read_zxing.mjs"
+    "test": "node test/rs.test.mjs && node test/payload.test.mjs && node test/format.test.mjs && node test/style.test.mjs && node test/make.mjs && python3 test/degrade.py && node test/read.mjs && node test/read_zxing.mjs",
+    "bench:styles": "node test/styles-bench.mjs",
+    "serve": "node tools/serve.mjs"
   },
   "keywords": [
     "2d-code",

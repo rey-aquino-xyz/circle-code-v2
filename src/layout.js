@@ -7,10 +7,11 @@ export const TARGET_OFFSET = 318;                 // targets sit at (+-318, +-31
 export const TARGET = { outer: 40, gap: 28, dot: 16 };
 export const LOGO_RADIUS = FIRST_RING - RING_WIDTH / 2;   // the centre inside the first ring holds no data
 
-export const CELLS = [];
+export const CELLS = [], RING_CELLS = [];         // RING_CELLS: { r, start, count } for each ring
 for (let ring = 0; ring < RINGS; ring++) {
   const r = FIRST_RING + ring * RING_WIDTH;
   const count = Math.floor((2 * Math.PI * r) / RING_WIDTH);
+  RING_CELLS.push({ r, start: CELLS.length, count });
   for (let k = 0; k < count; k++)
     CELLS.push({ ring, r, a0: (2 * Math.PI * k) / count, a1: (2 * Math.PI * (k + 1)) / count });
 }

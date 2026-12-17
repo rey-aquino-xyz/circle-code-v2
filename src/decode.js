@@ -178,12 +178,11 @@ function toGray(image, width, height) {
   return { gray, w, h };
 }
 
-// read(imageData) or read(gray, width, height). gray: one brightness value per pixel.
-// Returns { level, kind, bytes, data } (frames also have id, index, count), or null if no code is found.
-export function read(image, width, height) {
-  const { gray, w, h } = toGray(image, width, height);
+// Tries each window size and ratio in passes, on gray as it is or inverted (light code on dark).
+function search(gray, w, h, passes, inverted) {
+  if (inverted) gray = gray.map(v => 255 - v);
   const sum = integral(gray, w, h), short = Math.min(w, h);
-  for (const [div, ratio] of PASSES) {
+  for (const [div, ratio] of passes) {
     const img = { gray, sum, w, h, ratio, half: Math.max(6, Math.round(short / div)) };
     const targets = findTargets(components(binarize(img), w, h)).slice(0, 8);
     const n = targets.length;
@@ -192,10 +191,19 @@ export function read(image, width, height) {
         const quad = [targets[a], targets[b], targets[c], targets[d]];
         if (quad[0].size > quad[3].size * 4) continue;    // the four should be similar in size
         const found = readQuad(img, quad);
-        if (found) return found;
+        if (found) return { ...found, inverted, targets: quad.map(({ x, y }) => ({ x, y })) };
       }
   }
   return null;
+}
+
+// read(imageData) or read(gray, width, height). gray: one brightness value per pixel.
+// Returns { level, kind, bytes, data, inverted, targets } (frames also have id, index, count),
+// or null if no code is found. targets: the four target centres in pixels.
+export function read(image, width, height) {
+  const { gray, w, h } = toGray(image, width, height);
+  // Light-on-dark codes get one pass only, so a frame with no code costs a third more, not double.
+  return search(gray, w, h, PASSES, false) ?? search(gray, w, h, PASSES.slice(0, 1), true);
 }
 
 // Version 1 interface: returns the data bytes (75 for a version 1 code), or null.
