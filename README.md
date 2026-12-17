@@ -186,6 +186,22 @@ Simulated camera images, compared with QR codes holding the same 75 bytes (level
 
 Circle is weaker than QR in heavy blur. It also uses more error correction than the QR codes it was compared with. With 12% of the code covered, Circle used to read 1 code in 100. Marking unclear bytes as missing raised that to 84.
 
+**Colour codes.** The same simulation in colour, with a random colour cast and loss of colour added to every picture, plus two harder cases. Each code is filled to its limit with random bytes (`npm run bench:color`).
+
+| Condition | Black and white, M (73 bytes) | Colour, M (146 bytes) | Colour, H (76 bytes) |
+| --- | --- | --- | --- |
+| Everyday angles and lighting | 100/100 | 100/100 | 100/100 |
+| Tilted 55 degrees | 99/100 | 99/100 | 99/100 |
+| Small, 220 px | 100/100 | 100/100 | 100/100 |
+| Heavy blur | 85/100 | 82/100 | 82/100 |
+| Strong glare | 100/100 | 99/100 | 99/100 |
+| 12% of code covered | 81/100 | 75/100 | 78/100 |
+| Low contrast | 100/100 | 100/100 | 100/100 |
+| Strong colour cast | 100/100 | 100/100 | 100/100 |
+| Faded colours (35% left) | 100/100 | 100/100 | 100/100 |
+
+No code in this run was read wrong, and 600 pictures with real targets but random colour cells gave no false reads. Real printers, screens and cameras shift colours in ways this simulation does not, so colour codes need testing on real devices before they are relied on.
+
 ## Running the tests
 Needs Node.js 22, Python 3, and the Python packages `numpy` and `opencv-python`.
 ```bash
