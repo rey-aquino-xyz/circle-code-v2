@@ -1,14 +1,14 @@
 {
   "name": "circle-code-v2",
   "version": "1.0.0",
-  "description": "Circular code for event attendance",
+  "description": "Circular 2D code that stores 75 bytes and reads at any angle, with optional signed passes that can be checked offline",
   "directories": {
     "test": "test"
   },
   "scripts": {
     "test": "node test/rs.test.mjs && node test/payload.test.mjs && node test/make.mjs && python3 test/degrade.py && node test/read.mjs && node test/read_zxing.mjs"
   },
-  "keywords": [],
+  "keywords": ["2d-code", "barcode", "qr-code-alternative", "reed-solomon", "ecdsa", "offline"],
   "author": "",
   "license": "ISC",
   "type": "module",
