@@ -9,4 +9,7 @@ assert.equal(await why(good, 7, 1000121), 'code expired');
 assert.equal(await why(good, 8), 'wrong event');
 assert.equal(await why(await buildPayload(base, other.privateKey)), 'bad signature');
 assert.equal(await why(await buildPayload({ ...base, studentNo: 2 }, me.privateKey)), 'unknown student');
-console.log('payload checks passed: expired, wrong event, forged and unknown codes are rejected');
+const message = Uint8Array.from(good); message[0] = 2;
+assert.equal(await why(message), 'not a pass');
+assert.equal(await why(good.slice(0, 74)), 'not a pass');
+console.log('payload checks passed: expired, wrong event, forged, unknown and non-pass codes are rejected');

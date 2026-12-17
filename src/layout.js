@@ -1,26 +1,40 @@
-// Geometry shared by the encoder and the reader. Units are on a 1000 x 1000 canvas.
+// Geometry shared by the encoder and the reader. Units are on a 1000 x 1000 canvas. See FORMAT.md.
 export const CENTER = 500;
 export const RING_WIDTH = 22;
 export const FIRST_RING = 95;
 export const RINGS = 14;
 export const TARGET_OFFSET = 318;                 // targets sit at (+-318, +-318)
 export const TARGET = { outer: 40, gap: 28, dot: 16 };
-export const DATA_BYTES = 75;
+export const LOGO_RADIUS = FIRST_RING - RING_WIDTH / 2;   // the centre inside the first ring holds no data
 
 export const CELLS = [];
 for (let ring = 0; ring < RINGS; ring++) {
   const r = FIRST_RING + ring * RING_WIDTH;
   const count = Math.floor((2 * Math.PI * r) / RING_WIDTH);
   for (let k = 0; k < count; k++)
-    CELLS.push({ r, a0: (2 * Math.PI * k) / count, a1: (2 * Math.PI * (k + 1)) / count });
+    CELLS.push({ ring, r, a0: (2 * Math.PI * k) / count, a1: (2 * Math.PI * (k + 1)) / count });
 }
-export const TOTAL_BYTES = Math.floor(CELLS.length / 8);
-export const PARITY_BYTES = TOTAL_BYTES - DATA_BYTES;
+export const TOTAL_BYTES = Math.floor(CELLS.length / 8);   // 118: data + parity
 
-// Fixed scrambling pattern, so the picture never has large solid areas.
-export const MASK = new Uint8Array(TOTAL_BYTES * 8);
-for (let i = 0, s = 0xace1; i < MASK.length; i++) {
-  const bit = (s ^ (s >> 2) ^ (s >> 3) ^ (s >> 5)) & 1;
-  s = (s >> 1) | (bit << 15);
-  MASK[i] = s & 1;
+// Fixed scrambling pattern, so the picture never has large solid areas. Each level has its own,
+// so a code read with the wrong level never passes the error check.
+export function makeMask(seed, length) {
+  const mask = new Uint8Array(length);
+  for (let i = 0, s = seed; i < length; i++) {
+    const bit = (s ^ (s >> 2) ^ (s >> 3) ^ (s >> 5)) & 1;
+    s = (s >> 1) | (bit << 15);
+    mask[i] = s & 1;
+  }
+  return mask;
 }
+
+// Error correction levels: parity bytes out of 118, and the share of bytes that can be repaired.
+export const LEVELS = {};
+for (const [name, nsym, seed] of [['L', 16, 0x1d2b], ['M', 43, 0xace1], ['Q', 60, 0x5e37], ['H', 78, 0x9c4f]])
+  LEVELS[name] = { name, nsym, dataBytes: TOTAL_BYTES - nsym, mask: makeMask(seed, TOTAL_BYTES * 8) };
+export const LEVEL_ORDER = ['M', 'L', 'Q', 'H'];          // order the reader tries them in
+
+// Version 1 names. A version 1 code is a level M code whose first data byte is 1.
+export const DATA_BYTES = LEVELS.M.dataBytes;             // 75
+export const PARITY_BYTES = LEVELS.M.nsym;                // 43
+export const MASK = LEVELS.M.mask;

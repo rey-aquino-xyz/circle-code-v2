@@ -21,6 +21,7 @@ export function readPayload(bytes) {
 
 // publicKeys: Map of studentNo -> public key, downloaded before the event.
 export async function verifyPayload(bytes, publicKeys, eventId, now = Math.floor(Date.now() / 1000), slack = 120) {
+  if (bytes.length !== 75 || bytes[0] !== 1) return { ok: false, why: 'not a pass' };
   const p = readPayload(bytes), key = publicKeys.get(p.studentNo);
   if (!key) return { ok: false, why: 'unknown student', ...p };
   if (!(await crypto.subtle.verify(SIG, key, bytes.subarray(11), bytes.subarray(0, 11)))) return { ok: false, why: 'bad signature', ...p };

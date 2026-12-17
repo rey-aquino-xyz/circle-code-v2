@@ -1,8 +1,15 @@
 import { rsDecode } from './rs.js';
-import { CELLS, CENTER, TARGET_OFFSET, TOTAL_BYTES, PARITY_BYTES, MASK } from './layout.js';
+import { CELLS, TARGET_OFFSET, TOTAL_BYTES, LEVELS, LEVEL_ORDER } from './layout.js';
+import { parseData } from './data.js';
 
-// Black = clearly darker than the neighbourhood, so uneven lighting is tolerated.
-function binarize(gray, w, h, half, ratio) {
+// Parity bytes that are never erased, so the error check can still catch a bad read.
+const KEEP_CHECKED = 16;
+// Window size (fraction of the short side) and darkness ratio for each attempt.
+const PASSES = [[16, 0.85], [8, 0.8], [30, 0.9]];
+// Each cell is sampled at its centre and at four nearby points; the majority wins.
+const SAMPLES = [[0, 0], [5, 0], [-5, 0], [0, 0.22], [0, -0.22]];
+
+function integral(gray, w, h) {
   const W = w + 1, sum = new Float64Array(W * (h + 1));
   for (let y = 0; y < h; y++) {
     let row = 0;
@@ -11,15 +18,21 @@ function binarize(gray, w, h, half, ratio) {
       sum[(y + 1) * W + x + 1] = sum[y * W + x + 1] + row;
     }
   }
-  const out = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const y0 = Math.max(0, y - half), y1 = Math.min(h, y + half + 1);
-    for (let x = 0; x < w; x++) {
-      const x0 = Math.max(0, x - half), x1 = Math.min(w, x + half + 1);
-      const mean = (sum[y1 * W + x1] - sum[y0 * W + x1] - sum[y1 * W + x0] + sum[y0 * W + x0]) / ((x1 - x0) * (y1 - y0));
-      out[y * w + x] = gray[y * w + x] < mean * ratio ? 1 : 0;
-    }
-  }
+  return sum;
+}
+
+// Average brightness of the square of radius half around (x, y).
+function localMean({ sum, w, h, half }, x, y) {
+  const W = w + 1, x0 = Math.max(0, x - half), x1 = Math.min(w, x + half + 1);
+  const y0 = Math.max(0, y - half), y1 = Math.min(h, y + half + 1);
+  return (sum[y1 * W + x1] - sum[y0 * W + x1] - sum[y1 * W + x0] + sum[y0 * W + x0]) / ((x1 - x0) * (y1 - y0));
+}
+
+// Black = clearly darker than the neighbourhood, so uneven lighting is tolerated.
+function binarize(img) {
+  const { gray, w, h, ratio } = img, out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) out[y * w + x] = gray[y * w + x] < localMean(img, x, y) * ratio ? 1 : 0;
   return out;
 }
 
@@ -86,47 +99,107 @@ function homography(src, dst) {
 const T = TARGET_OFFSET / 1000;
 const CANON = [[T, T], [-T, T], [-T, -T], [T, -T]];       // clockwise on screen
 
-function readCode(bin, w, h, quad) {
-  const cx = quad.reduce((s, p) => s + p.x, 0) / 4, cy = quad.reduce((s, p) => s + p.y, 0) / 4;
-  const pts = [...quad].sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
-  for (let turn = 0; turn < 4; turn++) {                  // any of the 4 targets may be first
-    const H = homography(CANON, pts.map((_, i) => [pts[(i + turn) % 4].x, pts[(i + turn) % 4].y]));
-    if (!H) continue;
-    const at = (x, y) => {
+// Reads every cell through the perspective map H. bit 1 = dark.
+// trust says how clearly each cell was dark or light: 0 when part of it is outside the picture.
+function sampleCells(img, H) {
+  const { gray, w, h, ratio } = img, bits = new Uint8Array(CELLS.length), trust = new Float32Array(CELLS.length);
+  for (let i = 0; i < CELLS.length; i++) {
+    const { r, a0, a1 } = CELLS[i], mid = (a0 + a1) / 2, span = a1 - a0;
+    let votes = 0, soft = 0, seen = true;
+    for (const [dr, da] of SAMPLES) {
+      const rr = (r + dr) / 1000, a = mid + da * span, x = rr * Math.cos(a), y = rr * Math.sin(a);
       const z = H[6] * x + H[7] * y + 1;
       const u = Math.round((H[0] * x + H[1] * y + H[2]) / z), v = Math.round((H[3] * x + H[4] * y + H[5]) / z);
-      return u >= 0 && v >= 0 && u < w && v < h ? bin[v * w + u] : 0;
-    };
-    const bytes = new Uint8Array(TOTAL_BYTES);
-    for (let i = 0; i < TOTAL_BYTES * 8; i++) {
-      const { r, a0, a1 } = CELLS[i], mid = (a0 + a1) / 2, span = a1 - a0;
-      let votes = 0;
-      for (const [dr, da] of [[0, 0], [5, 0], [-5, 0], [0, 0.22], [0, -0.22]]) {
-        const rr = (r + dr) / 1000, a = mid + da * span;
-        votes += at(rr * Math.cos(a), rr * Math.sin(a));
-      }
-      bytes[i >> 3] |= ((votes >= 3 ? 1 : 0) ^ MASK[i]) << (7 - (i & 7));
+      if (u < 0 || v < 0 || u >= w || v >= h) { seen = false; continue; }
+      const mean = localMean(img, u, v), diff = mean * ratio - gray[v * w + u];
+      if (diff > 0) votes++;
+      soft += Math.max(-1, Math.min(1, diff / (0.25 * mean + 4)));
     }
-    const data = rsDecode(bytes, PARITY_BYTES);
-    if (data && data[0] === 1) return data;               // byte 0 is the format version
+    bits[i] = votes >= 3 ? 1 : 0;
+    trust[i] = seen ? Math.abs(soft) : 0;
+  }
+  return { bits, trust };
+}
+
+function tryDecode(bytes, nsym, erasures, levelName) {
+  const data = rsDecode(bytes, nsym, erasures), found = data && parseData(data);
+  return found ? { level: levelName, ...found, data } : null;
+}
+
+// Plain decoding at every level, or (careful = true) generalised minimum distance decoding:
+// the least trusted bytes are marked as erased, which costs half as much to repair as an error.
+function decodeCells({ bits, trust }, careful) {
+  let order;
+  if (careful) {
+    const byteTrust = new Float32Array(TOTAL_BYTES).fill(Infinity);
+    for (let i = 0; i < TOTAL_BYTES * 8; i++) byteTrust[i >> 3] = Math.min(byteTrust[i >> 3], trust[i]);
+    order = [...byteTrust.keys()].sort((a, b) => byteTrust[a] - byteTrust[b]);
+  }
+  for (const name of LEVEL_ORDER) {
+    const { nsym, mask } = LEVELS[name], bytes = new Uint8Array(TOTAL_BYTES);
+    for (let i = 0; i < TOTAL_BYTES * 8; i++) bytes[i >> 3] |= (bits[i] ^ mask[i]) << (7 - (i & 7));
+    if (!careful) {
+      const found = tryDecode(bytes, nsym, [], name);
+      if (found) return found;
+      continue;
+    }
+    const most = nsym - KEEP_CHECKED;
+    for (const f of new Set([Math.ceil(most / 3), Math.ceil((2 * most) / 3), most])) {
+      if (f < 2) continue;
+      const found = tryDecode(bytes, nsym, order.slice(0, f), name);
+      if (found) return found;
+    }
   }
   return null;
 }
 
-// gray: Uint8Array of w*h brightness values. Returns the 75 data bytes, or null.
-export function decode(gray, w, h) {
-  const short = Math.min(w, h);
-  for (const [div, ratio] of [[16, 0.85], [8, 0.8], [30, 0.9]]) {
-    const bin = binarize(gray, w, h, Math.max(6, Math.round(short / div)), ratio);
-    const targets = findTargets(components(bin, w, h)).slice(0, 8);
+function readQuad(img, quad) {
+  const cx = quad.reduce((s, p) => s + p.x, 0) / 4, cy = quad.reduce((s, p) => s + p.y, 0) / 4;
+  const pts = [...quad].sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+  const turns = [];
+  for (let turn = 0; turn < 4; turn++) {                  // any of the 4 targets may be first
+    const H = homography(CANON, pts.map((_, i) => [pts[(i + turn) % 4].x, pts[(i + turn) % 4].y]));
+    if (H) turns.push(sampleCells(img, H));
+  }
+  for (const careful of [false, true])
+    for (const cells of turns) {
+      const found = decodeCells(cells, careful);
+      if (found) return found;
+    }
+  return null;
+}
+
+function toGray(image, width, height) {
+  if (width !== undefined) return { gray: image, w: width, h: height };
+  const { data, width: w, height: h } = image;                // ImageData or similar (RGBA)
+  if (data.length === w * h) return { gray: data, w, h };
+  const gray = new Uint8Array(w * h);
+  for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * data[4 * i] + 0.587 * data[4 * i + 1] + 0.114 * data[4 * i + 2];
+  return { gray, w, h };
+}
+
+// read(imageData) or read(gray, width, height). gray: one brightness value per pixel.
+// Returns { level, kind, bytes, data } (frames also have id, index, count), or null if no code is found.
+export function read(image, width, height) {
+  const { gray, w, h } = toGray(image, width, height);
+  const sum = integral(gray, w, h), short = Math.min(w, h);
+  for (const [div, ratio] of PASSES) {
+    const img = { gray, sum, w, h, ratio, half: Math.max(6, Math.round(short / div)) };
+    const targets = findTargets(components(binarize(img), w, h)).slice(0, 8);
     const n = targets.length;
     for (let a = 0; a < n - 3; a++) for (let b = a + 1; b < n - 2; b++)
       for (let c = b + 1; c < n - 1; c++) for (let d = c + 1; d < n; d++) {
         const quad = [targets[a], targets[b], targets[c], targets[d]];
         if (quad[0].size > quad[3].size * 4) continue;    // the four should be similar in size
-        const data = readCode(bin, w, h, quad);
-        if (data) return data;
+        const found = readQuad(img, quad);
+        if (found) return found;
       }
   }
   return null;
+}
+
+// Version 1 interface: returns the data bytes (75 for a version 1 code), or null.
+export function decode(gray, w, h) {
+  const found = read(gray, w, h);
+  return found ? found.data : null;
 }
