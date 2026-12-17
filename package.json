@@ -1,7 +1,7 @@
 {
   "name": "circle-code-v2",
   "version": "1.0.0",
-  "description": "Circular 2D code that stores up to 100 bytes and reads at any angle, with optional signed passes that can be checked offline",
+  "description": "Round 2D code that reads at any angle: up to 100 bytes in black and white or 198 in four colours, longer messages as animated codes, 3D-printable models, and optional signed passes that can be checked offline",
   "main": "src/index.js",
   "exports": "./src/index.js",
   "files": [
@@ -12,13 +12,21 @@
     "test": "test"
   },
   "scripts": {
-    "test": "node test/rs.test.mjs && node test/payload.test.mjs && node test/format.test.mjs && node test/make.mjs && python3 test/degrade.py && node test/read.mjs && node test/read_zxing.mjs"
+    "test": "node test/rs.test.mjs && node test/payload.test.mjs && node test/format.test.mjs && node test/style.test.mjs && node test/frames.test.mjs && node test/model.test.mjs && node test/make.mjs && python3 test/degrade.py && node test/read.mjs && node test/read_zxing.mjs",
+    "bench:styles": "node test/styles-bench.mjs",
+    "bench:color": "node test/color-bench.mjs",
+    "serve": "node tools/serve.mjs"
   },
   "keywords": [
     "2d-code",
     "barcode",
     "qr-code-alternative",
     "reed-solomon",
+    "color-code",
+    "animated-code",
+    "3d-printing",
+    "stl",
+    "3mf",
     "ecdsa",
     "offline"
   ],
