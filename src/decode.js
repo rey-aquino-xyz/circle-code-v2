@@ -1,5 +1,5 @@
 import { rsDecode } from './rs.js';
-import { CELLS, TARGET_OFFSET, TOTAL_BYTES, LEVELS, LEVEL_ORDER } from './layout.js';
+import { CELLS, TARGET_OFFSET, LEVELS, LEVEL_ORDER, REFERENCE, COLOR_CELLS, COLOR_LEVELS } from './layout.js';
 import { parseData } from './data.js';
 
 // Parity bytes that are never erased, so the error check can still catch a bad read.
@@ -124,6 +124,73 @@ function sampleCells(img, H) {
   return { bits, trust };
 }
 
+// Colour codes. Each cell's colour is the average over its sample points. The reference cells
+// give a first guess of how each palette colour looks; a few rounds of k-means over all cells
+// then settle it. Returns null when the reference cells do not look like four distinct colours,
+// which is what a black and white code (or the wrong turn) looks like.
+const COLOR_ROUNDS = 3;
+function sampleColors(img, H) {
+  const { rgba, w, h } = img, n = CELLS.length, rgb = new Float32Array(n * 3), seen = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const { r, a0, a1 } = CELLS[i], mid = (a0 + a1) / 2, span = a1 - a0;
+    let count = 0;
+    for (const [dr, da] of SAMPLES) {
+      const rr = (r + dr) / 1000, a = mid + da * span, x = rr * Math.cos(a), y = rr * Math.sin(a);
+      const z = H[6] * x + H[7] * y + 1;
+      const u = Math.round((H[0] * x + H[1] * y + H[2]) / z), v = Math.round((H[3] * x + H[4] * y + H[5]) / z);
+      if (u < 0 || v < 0 || u >= w || v >= h) continue;
+      const p = 4 * (v * w + u);
+      rgb[3 * i] += rgba[p]; rgb[3 * i + 1] += rgba[p + 1]; rgb[3 * i + 2] += rgba[p + 2]; count++;
+    }
+    if (count === SAMPLES.length) seen[i] = 1;
+    if (count) for (let c = 0; c < 3; c++) rgb[3 * i + c] /= count;
+  }
+  const dist = (i, m, k) => Math.hypot(rgb[3 * i] - m[3 * k], rgb[3 * i + 1] - m[3 * k + 1], rgb[3 * i + 2] - m[3 * k + 2]);
+
+  // First guess: per colour and channel, the middle two of its four reference cells.
+  const means = new Float32Array(12);
+  for (let k = 0; k < 4; k++) {
+    const refs = REFERENCE.filter(ref => ref.value === k).map(ref => ref.cell);
+    if (refs.some(i => !seen[i])) return null;
+    for (let c = 0; c < 3; c++) {
+      const v = refs.map(i => rgb[3 * i + c]).sort((a, b) => a - b);
+      means[3 * k + c] = (v[1] + v[2]) / 2;
+    }
+  }
+  // The median, not the mean, so one reference cell lost under glare or a finger does not sink the code.
+  const spread = REFERENCE.map(({ cell, value }) => dist(cell, means, value)).sort((a, b) => a - b)[REFERENCE.length / 2];
+  let closest = Infinity;
+  for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++)
+    closest = Math.min(closest, Math.hypot(...[0, 1, 2].map(c => means[3 * a + c] - means[3 * b + c])));
+  if (closest < 24 || closest < 3 * spread) return null;
+
+  const value = new Uint8Array(n);
+  for (let round = 0; round <= COLOR_ROUNDS; round++) {
+    const sum = new Float64Array(12), count = new Uint32Array(4);
+    for (let i = 0; i < n; i++) {
+      if (!seen[i]) continue;
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (dist(i, means, k) < dist(i, means, best)) best = k;
+      value[i] = best; count[best]++;
+      for (let c = 0; c < 3; c++) sum[3 * best + c] += rgb[3 * i + c];
+    }
+    if (round === COLOR_ROUNDS) break;
+    for (let k = 0; k < 4; k++) if (count[k]) for (let c = 0; c < 3; c++) means[3 * k + c] = sum[3 * k + c] / count[k];
+  }
+
+  const bits = new Uint8Array(COLOR_CELLS.length * 2), trust = new Float32Array(bits.length);
+  COLOR_CELLS.forEach((i, j) => {
+    let d1 = Infinity, d2 = Infinity;
+    for (let k = 0; k < 4; k++) {
+      const d = dist(i, means, k);
+      if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+    }
+    bits[2 * j] = value[i] >> 1; bits[2 * j + 1] = value[i] & 1;
+    trust[2 * j] = trust[2 * j + 1] = seen[i] ? (d2 - d1) / (d2 + d1 + 1) : 0;
+  });
+  return { bits, trust };
+}
+
 function tryDecode(bytes, nsym, erasures, levelName) {
   const data = rsDecode(bytes, nsym, erasures), found = data && parseData(data);
   return found ? { level: levelName, ...found, data } : null;
@@ -131,16 +198,17 @@ function tryDecode(bytes, nsym, erasures, levelName) {
 
 // Plain decoding at every level, or (careful = true) generalised minimum distance decoding:
 // the least trusted bytes are marked as erased, which costs half as much to repair as an error.
-function decodeCells({ bits, trust }, careful) {
+function decodeCells({ bits, trust }, careful, levels = LEVELS) {
+  const total = bits.length >> 3;
   let order;
   if (careful) {
-    const byteTrust = new Float32Array(TOTAL_BYTES).fill(Infinity);
-    for (let i = 0; i < TOTAL_BYTES * 8; i++) byteTrust[i >> 3] = Math.min(byteTrust[i >> 3], trust[i]);
+    const byteTrust = new Float32Array(total).fill(Infinity);
+    for (let i = 0; i < total * 8; i++) byteTrust[i >> 3] = Math.min(byteTrust[i >> 3], trust[i]);
     order = [...byteTrust.keys()].sort((a, b) => byteTrust[a] - byteTrust[b]);
   }
   for (const name of LEVEL_ORDER) {
-    const { nsym, mask } = LEVELS[name], bytes = new Uint8Array(TOTAL_BYTES);
-    for (let i = 0; i < TOTAL_BYTES * 8; i++) bytes[i >> 3] |= (bits[i] ^ mask[i]) << (7 - (i & 7));
+    const { nsym, mask } = levels[name], bytes = new Uint8Array(total);
+    for (let i = 0; i < total * 8; i++) bytes[i >> 3] |= (bits[i] ^ mask[i]) << (7 - (i & 7));
     if (!careful) {
       const found = tryDecode(bytes, nsym, [], name);
       if (found) return found;
@@ -162,31 +230,35 @@ function readQuad(img, quad) {
   const turns = [];
   for (let turn = 0; turn < 4; turn++) {                  // any of the 4 targets may be first
     const H = homography(CANON, pts.map((_, i) => [pts[(i + turn) % 4].x, pts[(i + turn) % 4].y]));
-    if (H) turns.push(sampleCells(img, H));
+    if (H) turns.push({ mono: sampleCells(img, H), color: img.rgba && sampleColors(img, H) });
   }
   for (const careful of [false, true])
-    for (const cells of turns) {
-      const found = decodeCells(cells, careful);
-      if (found) return found;
+    for (const { mono, color } of turns) {
+      const found = color && decodeCells(color, careful, COLOR_LEVELS);
+      if (found) return { ...found, mode: 'color' };
+      const plain = decodeCells(mono, careful);
+      if (plain) return { ...plain, mode: 'mono' };
     }
   return null;
 }
 
+// rgba is kept for colour codes; a greyscale picture can only hold black and white codes.
 function toGray(image, width, height) {
   if (width !== undefined) return { gray: image, w: width, h: height };
   const { data, width: w, height: h } = image;                // ImageData or similar (RGBA)
   if (data.length === w * h) return { gray: data, w, h };
   const gray = new Uint8Array(w * h);
   for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * data[4 * i] + 0.587 * data[4 * i + 1] + 0.114 * data[4 * i + 2];
-  return { gray, w, h };
+  return { gray, rgba: data, w, h };
 }
 
 // Tries each window size and ratio, on gray as it is or inverted (light code on dark).
-function search(gray, w, h, inverted) {
-  if (inverted) gray = gray.map(v => 255 - v);
+// Colour codes are always dark targets on light paper, so they are only looked for the right way round.
+function search({ gray, rgba, w, h }, inverted) {
+  if (inverted) { gray = gray.map(v => 255 - v); rgba = undefined; }
   const sum = integral(gray, w, h), short = Math.min(w, h);
   for (const [pass, [div, ratio]] of (inverted ? INVERTED_PASSES : PASSES).entries()) {
-    const img = { gray, sum, w, h, ratio, half: Math.max(6, Math.round(short / div)) };
+    const img = { gray, rgba, sum, w, h, ratio, half: Math.max(6, Math.round(short / div)) };
     const targets = findTargets(components(binarize(img), w, h)).slice(0, 8);
     const n = targets.length;
     if (inverted && pass === 0 && n < 2) return null;
@@ -202,11 +274,11 @@ function search(gray, w, h, inverted) {
 }
 
 // read(imageData) or read(gray, width, height). gray: one brightness value per pixel.
-// Returns { level, kind, bytes, data, inverted, targets } (frames also have id, index, count),
-// or null if no code is found. targets: the four target centres in pixels.
+// Returns { level, mode, kind, bytes, data, inverted, targets } (frames also have id, index, count),
+// or null if no code is found. mode: 'mono' or 'color'. targets: the four target centres in pixels.
 export function read(image, width, height) {
-  const { gray, w, h } = toGray(image, width, height);
-  return search(gray, w, h, false) ?? search(gray, w, h, true);
+  const picture = toGray(image, width, height);
+  return search(picture, false) ?? search(picture, true);
 }
 
 // Version 1 interface: returns the data bytes (75 for a version 1 code), or null.

@@ -46,4 +46,39 @@ assert.throws(() => toSvg('x', { level: 'Z' }), /level must be/);
 const unknown = packMessage('x', 'M'); unknown[0] = 9;
 const svg = (await import('../src/encode.js')).renderSvg(encodeCells(unknown, 'M'));
 assert.equal(read(...await photo(svg)), null);
-console.log('format checks passed: every level, rotation, text, version 1 codes and bad input');
+// Colour codes: every level, read from RGBA, with the default and a custom palette.
+async function colourPhoto(svg, angle = 0) {
+  const { data, info } = await sharp(await sharp(Buffer.from(svg)).resize(480, 480).png().toBuffer())
+    .rotate(angle, { background: '#888' }).flatten({ background: '#888' }).ensureAlpha().raw()
+    .toBuffer({ resolveWithObject: true });
+  return { data: new Uint8ClampedArray(data), width: info.width, height: info.height };
+}
+const sizes = {};
+for (const level of Object.keys(LEVELS)) {
+  sizes[level] = capacity(level, 'color');
+  assert.ok(sizes[level] >= 2 * capacity(level) - 2, `colour level ${level} should hold about twice as much`);
+  const message = random(sizes[level]);
+  for (const angle of [0, 37]) {
+    const found = read(await colourPhoto(toSvg(message, { level, mode: 'color', shape: angle ? 'rounded' : 'arc' }), angle));
+    assert.ok(found, `colour level ${level} at ${angle} degrees was not read`);
+    assert.equal(found.mode, 'color');
+    assert.equal(found.level, level);
+    assert.ok(same(found.bytes, message), `colour level ${level} came back different`);
+  }
+}
+console.log('colour levels:', Object.entries(sizes).map(([l, n]) => `${l} holds ${n} bytes`).join('; '));
+const custom = ['#fffdf5', '#f28c00', '#00a3a3', '#1b1035'];
+const tinted = read(await colourPhoto(toSvg('custom palette', { mode: 'color', palette: custom, accent: '#1b1035' }), 120));
+assert.equal(new TextDecoder().decode(tinted.bytes), 'custom palette');
+assert.equal(read(await colourPhoto(toSvg('black and white'))).mode, 'mono');
+
+// A colour code in a greyscale picture is not read at all, rather than read wrong.
+const grey = await photo(toSvg(random(100), { mode: 'color', level: 'M' }));
+assert.equal(read(...grey), null);
+
+// Colour mistakes are refused with clear errors.
+assert.throws(() => toSvg('x', { mode: 'color', palette: ['#fff', '#eee', '#00f', '#000'] }), /too alike/);
+assert.throws(() => toSvg('x', { mode: 'color', color: '#000' }), /take palette/);
+assert.throws(() => toSvg('x', { mode: 'colour' }), /mode must be mono or color/);
+assert.throws(() => toSvg(random(capacity('H', 'color') + 1), { mode: 'color', level: 'H' }), /colour level H holds at most 76/);
+console.log('format checks passed: every level, rotation, text, version 1 codes, colour codes and bad input');

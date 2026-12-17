@@ -37,7 +37,10 @@ Circle Code is a circular 2D code, like a QR code but round, that stores up to 1
 - Levels: L 100 bytes, M 73, Q 56, H 38 (message bytes).
 - Styling: colour, background, target accent colour, shapes arc/segment/dot/rounded, logo in the free centre (small: radius 84 of 1000 units). Light-on-dark codes read. Low-contrast schemes are refused by `checkStyle`.
 - Status: prototype, tested on simulated camera images only; not yet on real phones.
-- Planned, not built: colour codes (4 colours per cell), animated multi-frame codes, 3D-printable export, native iOS and Android SDKs. Pages must not present these as available.
+- Colour codes: four colours per cell (paper, red, blue, ink), about twice the data; the reader calibrates from 16 reference cells. Measured in a colour camera simulation only.
+- Animated codes: long messages split across frames shown in a loop; the scanner collects frames in any order and checks a CRC-32.
+- 3D-printable models: STL and 3MF, marks raised 1 mm on a 2 mm plate, black and white codes only.
+- Planned, not built: native iOS and Android SDKs, and tests with real phone cameras. Pages must not present these as available.
 
 ## Brand Commitments
 

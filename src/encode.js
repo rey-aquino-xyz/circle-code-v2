@@ -1,14 +1,21 @@
 import { rsEncode } from './rs.js';
-import { CELLS, RING_CELLS, CENTER, RING_WIDTH, TARGET, TARGET_OFFSET, DATA_BYTES, LOGO_RADIUS } from './layout.js';
+import { CELLS, RING_CELLS, CENTER, RING_WIDTH, TARGET, TARGET_OFFSET, DATA_BYTES, LOGO_RADIUS, PALETTE, REFERENCE, COLOR_CELLS } from './layout.js';
 import { level, packMessage } from './data.js';
+import { packFrames } from './frames.js';
 import { checkStyle } from './style.js';
 
-// Dark (1) or light (0) for every cell. data must be exactly the level's dataBytes long.
-export function encodeCells(data, levelName = 'M') {
-  const { nsym, dataBytes, mask } = level(levelName);
+// The value of every cell: dark (1) or light (0), or for colour codes a palette index from 0 to 3.
+// data must be exactly the level's dataBytes long.
+export function encodeCells(data, levelName = 'M', mode = 'mono') {
+  const { nsym, dataBytes, mask } = level(levelName, mode);
   if (data.length !== dataBytes) throw new RangeError(`level ${levelName} needs exactly ${dataBytes} data bytes`);
-  const code = rsEncode(data, nsym), cells = new Uint8Array(CELLS.length);
-  for (let i = 0; i < cells.length; i++) cells[i] = ((code[i >> 3] >> (7 - (i & 7))) & 1) ^ mask[i];
+  const code = rsEncode(data, nsym), bit = i => ((code[i >> 3] >> (7 - (i & 7))) & 1) ^ mask[i];
+  const cells = new Uint8Array(CELLS.length);
+  if (mode === 'mono') for (let i = 0; i < cells.length; i++) cells[i] = bit(i);
+  else {
+    for (const { cell, value } of REFERENCE) cells[cell] = value;
+    COLOR_CELLS.forEach((cell, j) => { cells[cell] = (bit(2 * j) << 1) | bit(2 * j + 1); });
+  }
   return cells;
 }
 
@@ -49,20 +56,26 @@ function roundedRuns(cells, color) {
   return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
 }
 
-// options: size (pixels), color, background, accent (targets), shape, logo (image URL), logoSize (0 to 1).
-export function renderSvg(cells, options = {}) {
-  if (typeof options === 'number') options = { size: options };
-  const { size = 1000, color = '#000', background = '#fff', accent = color, shape = 'arc', logo, logoSize = 0.8 } = options;
-  const problems = checkStyle({ color, background, accent, shape, logoSize });
+function drawCells(cells, shape, color) {
+  if (shape === 'rounded') return roundedRuns(cells, color);
+  let d = '';
+  for (let i = 0; i < cells.length; i++) if (cells[i]) d += SHAPE[shape](CELLS[i]);
+  return `<path d="${d}" fill="${color}"/>`;
+}
+
+// The parts of a drawing: the cells (body) change from frame to frame, the rest does not.
+function layers(cells, options) {
+  const colour = options.mode === 'color' || cells.some(v => v > 1);
+  if (colour && (options.color || options.background))
+    throw new RangeError('colour codes take palette: [paper, colour, colour, ink], not color and background');
+  const palette = colour ? options.palette ?? PALETTE : undefined;
+  const { size = 1000, color = colour ? palette[3] : '#000', background = colour ? palette[0] : '#fff', accent = color, shape = 'arc', logo, logoSize = 0.8 } = options;
+  const problems = checkStyle(colour ? { palette, accent, shape, logoSize } : { color, background, accent, shape, logoSize });
   if (problems.length) throw new RangeError(problems.join('; '));
 
-  let body;
-  if (shape === 'rounded') body = roundedRuns(cells, color);
-  else {
-    let d = '';
-    for (let i = 0; i < cells.length; i++) if (cells[i]) d += SHAPE[shape](CELLS[i]);
-    body = `<path d="${d}" fill="${color}"/>`;
-  }
+  const body = colour
+    ? [1, 2, 3].map(value => drawCells(cells.map(v => (v === value ? 1 : 0)), shape, palette[value])).join('')
+    : drawCells(cells, shape, color);
   let targets = '';
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
     const at = `cx="${CENTER + sx * TARGET_OFFSET}" cy="${CENTER + sy * TARGET_OFFSET}"`;
@@ -73,14 +86,56 @@ export function renderSvg(cells, options = {}) {
     const half = num((LOGO_RADIUS - 4) * logoSize * Math.SQRT1_2);
     image = `<image href="${attr(logo)}" x="${CENTER - half}" y="${CENTER - half}" width="${2 * half}" height="${2 * half}" preserveAspectRatio="xMidYMid meet"/>`;
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="60 60 880 880">` +
-    `<rect x="60" y="60" width="880" height="880" fill="${background}"/>${body}${targets}${image}</svg>`;
+  return {
+    body,
+    open: `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="60 60 880 880">` +
+      `<rect x="60" y="60" width="880" height="880" fill="${background}"/>`,
+    close: `${targets}${image}</svg>`,
+  };
 }
 
-// message: a string or bytes. options: level, plus everything renderSvg takes. Returns an SVG string.
+// options: size (pixels), color, background, accent (targets), shape, logo (image URL), logoSize (0 to 1).
+// Colour codes (cells from mode 'color') take palette: [paper, colour, colour, ink] instead of color and background.
+export function renderSvg(cells, options = {}) {
+  if (typeof options === 'number') options = { size: options };
+  const { open, body, close } = layers(cells, options);
+  return open + body + close;
+}
+
+// message: a string or bytes. options: level, mode ('mono' or 'color'), plus everything renderSvg takes.
+// Returns an SVG string.
 export function toSvg(message, options = {}) {
-  const levelName = options.level ?? 'M';
-  return renderSvg(encodeCells(packMessage(message, levelName), levelName), options);
+  const { level: levelName = 'M', mode = 'mono' } = options;
+  return renderSvg(encodeCells(packMessage(message, levelName, mode), levelName, mode), { ...options, mode });
+}
+
+// Animated codes. The cells of every frame, for a message of any length up to maxAnimated(level, mode).
+// options: level, mode, id (0 to 65535, random if not given).
+export function encodeFrames(message, options = {}) {
+  const { level: levelName = 'M', mode = 'mono', id } = options;
+  return packFrames(message, levelName, mode, id).map(data => encodeCells(data, levelName, mode));
+}
+
+// One SVG string for each frame. options: as toSvg, plus id.
+export function toFrames(message, options = {}) {
+  return encodeFrames(message, options).map(cells => renderSvg(cells, { ...options, mode: options.mode ?? 'mono' }));
+}
+
+// One SVG that shows the frames in a loop. options: as toFrames, plus fps (frames a second, default 5).
+// Browsers play it; to show frames some other way, use toFrames.
+export function toAnimatedSvg(message, options = {}) {
+  const { fps = 5 } = options;
+  if (!(fps > 0 && fps <= 30)) throw new RangeError('fps must be more than 0 and at most 30');
+  const frames = encodeFrames(message, options), n = frames.length;
+  const all = frames.map(cells => layers(cells, { ...options, mode: options.mode ?? 'mono' }));
+  if (n === 1) return all[0].open + all[0].body + all[0].close;
+  const dur = num(n / fps), times = frames.map((_, i) => num(i / n)).join(';');
+  const groups = all.map(({ body }, i) => {
+    const values = frames.map((_, k) => (k === i ? 'visible' : 'hidden')).join(';');
+    return `<g visibility="${i ? 'hidden' : 'visible'}"><animate attributeName="visibility" values="${values}" keyTimes="${times}" ` +
+      `dur="${dur}s" calcMode="discrete" repeatCount="indefinite"/>${body}</g>`;
+  });
+  return all[0].open + groups.join('') + all[0].close;
 }
 
 // Version 1: exactly 75 bytes, first byte 1, drawn at level M. Returns an SVG string.

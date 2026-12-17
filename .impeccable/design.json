@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T00:30:00+08:00",
+  "title": "Design System: Circle Code",
+  "extensions": {
+    "colorMeta": {
+      "registration-black": { "role": "primary", "displayName": "Registration Black" },
+      "process-magenta": { "role": "secondary", "displayName": "Process Magenta" },
+      "process-cyan": { "role": "tertiary", "displayName": "Process Cyan" },
+      "process-yellow": { "role": "tertiary", "displayName": "Process Yellow" },
+      "proof-paper": { "role": "neutral", "displayName": "Proof Paper" },
+      "make-ready-grey": { "role": "neutral", "displayName": "Make-ready Grey" },
+      "booth": { "role": "neutral", "displayName": "Viewing Booth" },
+      "booth-alert": { "role": "secondary", "displayName": "Booth Alert", "purpose": "Process magenta lifted for the dark booth." },
+      "reversed-ink-secondary": { "role": "neutral", "displayName": "Reversed Secondary Ink" },
+      "camera-black": { "role": "neutral", "displayName": "Camera Black" },
+      "code-red": { "role": "tertiary", "displayName": "Code Red", "purpose": "Four-colour code palette only." },
+      "code-blue": { "role": "tertiary", "displayName": "Code Blue", "purpose": "Four-colour code palette only." }
+    },
+    "typographyMeta": {
+      "body": { "displayName": "Body", "purpose": "Everything people read and operate." },
+      "label": { "displayName": "Label", "purpose": "Slug lines, legends and patch labels; short uppercase runs." },
+      "data": { "displayName": "Data", "purpose": "Message text, hex colours and byte dumps only." }
+    },
+    "shadows": [
+      { "name": "sheet", "value": "0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px -8px rgb(0 0 0 / 0.18)", "purpose": "The proof sheet lifting off the desk." },
+      { "name": "ticket", "value": "0 1px 2px rgb(0 0 0 / 0.08)", "purpose": "The job ticket lying flatter." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "All state transitions, 150 to 260 ms." },
+      { "name": "stamp", "value": "scale 1.06 to 1 over 220ms", "purpose": "The sign-off landing when every print reads." },
+      { "name": "feed", "value": "clip-path inset reveal from the top over 260ms", "purpose": "A scanner slip printing in." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "480px" },
+      { "name": "scanner-stack", "value": "860px" },
+      { "name": "generator-stack", "value": "960px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button", "kind": "button", "refersTo": "button-primary",
+      "description": "The one main action on a surface.",
+      "html": "<button class=\"cc-btn-primary\">Download PNG</button>",
+      "css": ".cc-btn-primary { min-height: 44px; padding: 0 16px; font: 600 1rem/1 system-ui, sans-serif; background: #141414; color: #fff; border: 1px solid #141414; border-radius: 0; cursor: pointer; transition: background-color 150ms cubic-bezier(0.16,1,0.3,1); } .cc-btn-primary:hover { background: #d1006c; border-color: #d1006c; } .cc-btn-primary:focus-visible { outline: 2px solid #d1006c; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button", "kind": "button", "refersTo": "button-secondary",
+      "description": "Second-rank actions.",
+      "html": "<button class=\"cc-btn\">SVG</button>",
+      "css": ".cc-btn { min-height: 44px; padding: 0 16px; font: 600 1rem/1 system-ui, sans-serif; background: transparent; color: #141414; border: 1px solid #141414; border-radius: 0; cursor: pointer; } .cc-btn:hover { background: #141414; color: #fff; }"
+    },
+    {
+      "name": "Field", "kind": "input", "refersTo": "input",
+      "description": "Text fields and the message box.",
+      "html": "<input class=\"cc-input\" value=\"#141414\">",
+      "css": ".cc-input { font: 400 1rem/1.4 system-ui, sans-serif; color: #141414; background: #fff; border: 1px solid #141414; border-radius: 0; padding: 10px 12px; } .cc-input:hover { border-color: #d1006c; } .cc-input:focus-visible { outline: 2px solid #d1006c; outline-offset: 2px; }"
+    },
+    {
+      "name": "Masthead", "kind": "nav", "refersTo": "",
+      "description": "Brand, three page links, status line.",
+      "html": "<nav class=\"cc-nav\"><a aria-current=\"page\" href=\"#\">Generator</a><a href=\"#\">Scanner</a><a href=\"#\">Format</a></nav>",
+      "css": ".cc-nav { display: flex; gap: 24px; font: 400 1rem system-ui, sans-serif; } .cc-nav a { color: #141414; text-decoration: none; padding: 4px 0; border-bottom: 2px solid transparent; } .cc-nav a[aria-current=page] { border-bottom-color: currentColor; font-weight: 600; }"
+    },
+    {
+      "name": "Sign-off Stamp", "kind": "custom", "refersTo": "signoff-ok",
+      "description": "Reversed when the decoder read every test print.",
+      "html": "<p class=\"cc-signoff\"><strong>OK to print</strong><span>4 of 4 prints read · level M</span></p>",
+      "css": ".cc-signoff { margin: 0; padding: 12px 16px; background: #141414; color: #fff; border: 1px solid #141414; font: 400 1rem system-ui, sans-serif; } .cc-signoff strong { display: block; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; } .cc-signoff span { display: block; font-size: 0.8125rem; color: #cfcfca; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Press Proof",
+    "overview": "The generator is a press proof: the code's bullseyes are the registration marks, the colour bar is the contrast check, and the sign-off is the real decoder reading the proof. The scanner is a dark viewing booth where every read prints onto a white slip.",
+    "keyCharacteristics": ["Every mark carries real data", "Hairline rules and crop marks", "No rounded corners", "Two type sizes; rank by weight, case and reversal"],
+    "rules": [
+      { "name": "The Proof Rule", "body": "Colour only appears where it reports something true about the code.", "section": "colors" },
+      { "name": "The Hatch Rule", "body": "Diagonal hatching means not printable: disabled, empty, or overrun.", "section": "colors" },
+      { "name": "Two Sizes Rule", "body": "No third type size; rank comes from weight, case or reversal.", "section": "typography" }
+    ],
+    "dos": ["Show the decoder's real result before anything decorative.", "Put real numbers in slug lines and patches.", "Keep magenta for attention and focus."],
+    "donts": ["Don't round a corner, add a third type size, or use a gradient.", "Don't show an unchecked code as ready.", "Don't claim real-phone results."]
+  }
+}

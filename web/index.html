@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Circle Code generator</title>
+  <meta name="description" content="Make a Circle Code, style it, check that it reads, and download it as SVG or PNG.">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="proof.css">
+  <script type="module" src="generator.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-download" viewBox="0 0 20 20"><path d="M10 3v10M5.5 8.5 10 13l4.5-4.5M4 16.5h12"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 20 20"><path d="M10 13V3M5.5 7.5 10 3l4.5 4.5M4 16.5h12"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 20 20"><path d="M4 7h11M12 4l3 3-3 3M16 13H5M8 10l-3 3 3 3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 20 20"><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6zM3.5 6 10 9.5 16.5 6M10 9.5v8"/></symbol>
+  <symbol id="i-play" viewBox="0 0 20 20"><path d="M6 4v12l10-6z"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/><circle cx="10" cy="10" r="3"/></symbol>
+  </svg>
+
+  <header class="masthead">
+    <a class="brand" href="./"><img src="mark.svg" alt="" width="22" height="22">Circle Code</a>
+    <nav aria-label="Pages">
+      <a href="./" aria-current="page">Generator</a>
+      <a href="scan.html">Scanner</a>
+      <a href="https://github.com/rey-aquino-xyz/circle-code-v2/blob/main/FORMAT.md">Format</a>
+    </nav>
+    <p class="status">Prototype · tested on simulated photos only</p>
+  </header>
+
+  <main class="press" id="press" data-mode-now="mono" data-anim-now="off">
+    <section class="sheet" aria-labelledby="proof-title">
+      <h1 id="proof-title" class="visually-hidden">Proof</h1>
+      <p class="slug" id="slug" aria-live="polite"></p>
+
+      <div class="plate">
+        <div class="trim" id="trim" data-state="ok">
+          <div class="code" id="code" role="img" aria-label="Circle Code preview"></div>
+          <div class="blank" id="blank"><strong id="blank-title"></strong><span id="blank-text"></span></div>
+        </div>
+      </div>
+
+      <div class="bar">
+        <div>
+          <h2>Colour bar</h2>
+          <ul class="patches" id="patches">
+          </ul>
+          <p class="contrast" id="contrast"></p>
+        </div>
+        <div>
+          <h2>Press check</h2>
+          <ol class="prints" id="prints">
+            <li class="print" data-check="clean"><canvas width="152" height="152"></canvas><span class="label small">Clean</span><span class="mark"></span></li>
+            <li class="print" data-check="tilted"><canvas width="152" height="152"></canvas><span class="label small">Turned</span><span class="mark"></span></li>
+            <li class="print" data-check="small"><canvas width="152" height="152"></canvas><span class="label small">Small</span><span class="mark"></span></li>
+            <li class="print" data-check="blurred"><canvas width="152" height="152"></canvas><span class="label small">Blurred</span><span class="mark"></span></li>
+          </ol>
+        </div>
+        <p class="signoff" id="signoff" data-state="running" aria-live="polite"><strong>Checking</strong><span>Reading the proof</span></p>
+      </div>
+    </section>
+
+    <form class="ticket" id="ticket" aria-label="Job ticket">
+      <fieldset>
+        <legend><label for="message">Message</label></legend>
+        <textarea id="message" name="message" rows="3" spellcheck="false" autocomplete="off">Hello from Circle Code</textarea>
+        <div class="ruler-wrap"><div class="ruler" id="ruler" role="meter" aria-label="Bytes used" aria-valuemin="0"></div></div>
+        <p class="count" id="count"><span id="count-used"></span><span id="count-left"></span></p>
+        <label class="check"><input type="checkbox" id="animate"><span>Animate a long message: split it across frames shown in a loop</span></label>
+        <div class="ink-row" data-anim><label for="fps">Frames a second</label><select id="fps">
+          <option value="3">3</option><option value="5" selected>5</option><option value="8">8</option>
+        </select></div>
+        <p class="hint" data-anim>Animated codes are for screens. The scanner collects the frames in any order.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Cells</legend>
+        <div class="cells two" id="modes">
+          <label><input type="radio" name="mode" value="mono" checked><span class="big">Black and white</span><span class="small">1 bit a cell</span></label>
+          <label><input type="radio" name="mode" value="color"><span class="big">Four colours</span><span class="small">2 bits a cell</span></label>
+        </div>
+        <p class="hint">Four colours hold twice as much. They need a colour print or screen, and a colour camera.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Error correction</legend>
+        <div class="cells" id="levels">
+          <label><input type="radio" name="level" value="L"><span class="big">L</span><span class="small">100 B · 7%</span></label>
+          <label><input type="radio" name="level" value="M" checked><span class="big">M</span><span class="small">73 B · 18%</span></label>
+          <label><input type="radio" name="level" value="Q"><span class="big">Q</span><span class="small">56 B · 25%</span></label>
+          <label><input type="radio" name="level" value="H"><span class="big">H</span><span class="small">38 B · 33%</span></label>
+        </div>
+        <p class="hint">Bytes the code holds, and how much of it can be damaged and still read.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Shape</legend>
+        <div class="cells" id="shapes">
+          <label><input type="radio" name="shape" value="arc" checked>
+            <svg viewBox="0 0 36 20" aria-hidden="true"><path d="M2 6h10v8H2zM12 6h10v8H12zM26 6h8v8h-8z"/></svg><span class="small">Arc</span></label>
+          <label><input type="radio" name="shape" value="segment">
+            <svg viewBox="0 0 36 20" aria-hidden="true"><path d="M3 7h8v6H3zM14 7h8v6h-8zM26 7h8v6h-8z"/></svg><span class="small">Segment</span></label>
+          <label><input type="radio" name="shape" value="dot">
+            <svg viewBox="0 0 36 20" aria-hidden="true"><circle cx="7" cy="10" r="4"/><circle cx="18" cy="10" r="4"/><circle cx="30" cy="10" r="4"/></svg><span class="small">Dot</span></label>
+          <label><input type="radio" name="shape" value="rounded">
+            <svg viewBox="0 0 36 20" aria-hidden="true"><path d="M7 6h10a4 4 0 0 1 0 8H7a4 4 0 0 1 0-8zM28 6a4 4 0 0 1 0 8 4 4 0 0 1 0-8z"/></svg><span class="small">Rounded</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Colours</legend>
+        <div class="inks">
+          <div class="ink-row" data-mode="mono"><label for="color-hex">Code</label><input type="color" id="color" value="#141414" aria-label="Code colour"><input type="text" class="hex" id="color-hex" value="#141414" maxlength="7" spellcheck="false"></div>
+          <div class="ink-row" data-mode="mono"><label for="background-hex">Paper</label><input type="color" id="background" value="#ffffff" aria-label="Paper colour"><input type="text" class="hex" id="background-hex" value="#ffffff" maxlength="7" spellcheck="false"></div>
+          <div class="ink-row"><label for="accent-hex">Targets</label><input type="color" id="accent" value="#141414" aria-label="Target colour"><input type="text" class="hex" id="accent-hex" value="#141414" maxlength="7" spellcheck="false"></div>
+        </div>
+        <p class="hint" data-mode="color">Four-colour codes use a fixed palette: paper, red, blue and ink. The targets can be any dark colour.</p>
+        <div class="row" data-mode="mono">
+          <button type="button" class="button quiet" id="swap"><svg class="icon"><use href="#i-swap"/></svg>Swap code and paper</button>
+        </div>
+        <ul class="problems" id="problems" role="alert"></ul>
+      </fieldset>
+
+      <fieldset>
+        <legend>Logo</legend>
+        <div class="logo-row">
+          <div class="logo-thumb" id="logo-thumb"></div>
+          <div>
+            <div class="row" style="margin-top:0">
+              <label class="button"><input type="file" id="logo" accept="image/png,image/jpeg,image/svg+xml,image/webp"><svg class="icon"><use href="#i-upload"/></svg>Choose image</label>
+              <button type="button" class="button quiet" id="logo-remove" hidden><svg class="icon"><use href="#i-x"/></svg>Remove</button>
+            </div>
+          </div>
+        </div>
+        <label class="hint" for="logo-size" style="display:block">Logo size</label>
+        <input type="range" id="logo-size" min="40" max="100" value="80" disabled>
+        <p class="hint">The logo sits in the empty centre, so it never covers data.</p>
+      </fieldset>
+
+      <fieldset class="output">
+        <legend>Output</legend>
+        <div class="row">
+          <label class="visually-hidden" for="png-size">PNG size</label>
+          <select id="png-size">
+            <option value="512">512 px</option>
+            <option value="1024" selected>1024 px</option>
+            <option value="2048">2048 px</option>
+          </select>
+          <button type="button" class="button primary" id="download-png"><svg class="icon"><use href="#i-download"/></svg>Download PNG</button>
+          <button type="button" class="button" id="download-svg">SVG</button>
+          <button type="button" class="button" id="present" data-anim><svg class="icon"><use href="#i-play"/></svg>Present</button>
+        </div>
+        <p class="hint" data-anim>The SVG plays the animation in a browser. A PNG holds one frame, so it is off for animated codes.</p>
+        <div class="row" data-mode="mono">
+          <label class="visually-hidden" for="model-size">3D model size</label>
+          <select id="model-size">
+            <option value="40">40 mm</option>
+            <option value="50" selected>50 mm</option>
+            <option value="80">80 mm</option>
+          </select>
+          <button type="button" class="button" id="download-stl"><svg class="icon"><use href="#i-cube"/></svg>STL</button>
+          <button type="button" class="button" id="download-3mf">3MF</button>
+        </div>
+        <p class="hint" data-mode="mono">3D model: a 2 mm base with the marks raised 1 mm. Print the marks in a dark filament: change filament at 2 mm, or give the 3MF's two parts their own filaments. Logos are left out.</p>
+        <p class="hint"><a href="scan.html"><svg class="icon" style="vertical-align:-0.2em"><use href="#i-scan"/></svg> Check it with a phone camera</a></p>
+      </fieldset>
+    </form>
+  </main>
+
+  <dialog class="present" id="present-view" aria-label="Animated code, full screen">
+    <div class="present-code" id="present-code"></div>
+    <form method="dialog"><button class="button" type="submit"><svg class="icon"><use href="#i-x"/></svg>Close</button></form>
+  </dialog>
+
+  <footer class="colophon">
+    <p>The press check reads four simulated prints with the same decoder the library uses. Results on real phones are not measured yet.</p>
+    <p>Circle Code v2 · MIT licence · after the original Circle by Jon.</p>
+  </footer>
+</body>
+</html>

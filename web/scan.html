@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1c1c1b">
+  <title>Circle Code scanner</title>
+  <meta name="description" content="Scan Circle Codes with your phone camera. Decoding happens on the device.">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="proof.css">
+  <script type="module" src="scanner.js"></script>
+</head>
+<body class="booth">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-camera" viewBox="0 0 20 20"><path d="M2.5 6.5h3l1.5-2h6l1.5 2h3v9h-15z"/><circle cx="10" cy="10.5" r="3"/></symbol>
+    <symbol id="i-image" viewBox="0 0 20 20"><path d="M3 4h14v12H3z"/><path d="M3 13l4-4 3 3 2-2 5 5"/><circle cx="13" cy="7.5" r="1.2"/></symbol>
+    <symbol id="i-switch" viewBox="0 0 20 20"><path d="M4 8a6 6 0 0 1 11-2.5M16 12a6 6 0 0 1-11 2.5M15 3v3h-3M5 17v-3h3"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 20 20"><path d="M5 5h10v10H5z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 7h9v9H7z"/><path d="M4 13V4h9"/></symbol>
+    <symbol id="i-link" viewBox="0 0 20 20"><path d="M11 4h5v5M16 4l-7 7M14 12v4H4V6h4"/></symbol>
+  </svg>
+
+  <header class="masthead">
+    <a class="brand" href="./"><img src="mark.svg" alt="" width="22" height="22">Circle Code</a>
+    <nav aria-label="Pages">
+      <a href="./">Generator</a>
+      <a href="scan.html" aria-current="page">Scanner</a>
+      <a href="https://github.com/rey-aquino-xyz/circle-code-v2/blob/main/FORMAT.md">Format</a>
+    </nav>
+    <p class="status">Decoding happens on this device · nothing is uploaded</p>
+  </header>
+
+  <main class="scan">
+    <section class="loupe" aria-labelledby="camera-title">
+      <h1 id="camera-title" class="visually-hidden">Camera</h1>
+      <div class="finder" id="finder" data-state="idle">
+        <video id="video" muted playsinline></video>
+        <canvas class="overlay" id="overlay" aria-hidden="true"></canvas>
+        <svg class="reticle" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <circle cx="50" cy="50" r="34"/>
+          <path d="M50 12v8M50 80v8M12 50h8M80 50h8M47 50h6M50 47v6"/>
+        </svg>
+        <div class="idle" id="idle">
+          <strong id="idle-title">Point the camera at a Circle Code</strong>
+          <p id="idle-text">Hold the code inside the ring. Any angle works.</p>
+          <div class="controls" style="justify-content:center">
+            <button type="button" class="button primary" id="start"><svg class="icon"><use href="#i-camera"/></svg>Start camera</button>
+          </div>
+        </div>
+      </div>
+      <p class="readout small" id="readout"><b id="readout-state">Camera off</b><span id="readout-speed"></span></p>
+      <div class="controls">
+        <button type="button" class="button" id="stop" hidden><svg class="icon"><use href="#i-stop"/></svg>Stop camera</button>
+        <button type="button" class="button" id="switch" hidden><svg class="icon"><use href="#i-switch"/></svg>Switch camera</button>
+        <label class="button"><input type="file" id="file" accept="image/*"><svg class="icon"><use href="#i-image"/></svg>Scan a picture</label>
+      </div>
+    </section>
+
+    <section class="slips" aria-labelledby="slips-title">
+      <h2 id="slips-title">Reads</h2>
+      <p class="empty-slip" id="empty">Codes you scan print here, newest first. Make one on the <a href="./">generator</a>.</p>
+      <ol class="slip-list" id="slips" aria-live="polite"></ol>
+    </section>
+  </main>
+
+  <footer class="colophon" style="color:var(--booth-ink-2)">
+    <p>The camera needs a secure page: HTTPS, or localhost on this computer.</p>
+    <p>Circle Code v2 · MIT licence · after the original Circle by Jon.</p>
+  </footer>
+</body>
+</html>

@@ -1,10 +1,14 @@
 // What the data bytes of a code mean. The first byte says what kind of code it is. See FORMAT.md.
-import { LEVELS } from './layout.js';
+import { LEVELS, COLOR_LEVELS } from './layout.js';
 
 export const KIND = { RAW: 1, MESSAGE: 2, FRAME: 3 };
 
-export function level(name = 'M') {
-  const found = LEVELS[name];
+export const MODES = ['mono', 'color'];
+
+// mode: 'mono' (one bit a cell, the default) or 'color' (two bits a cell).
+export function level(name = 'M', mode = 'mono') {
+  if (!MODES.includes(mode)) throw new RangeError(`mode must be mono or color, not ${mode}`);
+  const found = (mode === 'color' ? COLOR_LEVELS : LEVELS)[name];
   if (!found) throw new RangeError(`level must be L, M, Q or H, not ${name}`);
   return found;
 }
@@ -16,12 +20,12 @@ export function toBytes(message) {
 }
 
 // Largest message, in bytes, that fits in one code at this level.
-export const capacity = (name = 'M') => level(name).dataBytes - 2;
+export const capacity = (name = 'M', mode = 'mono') => level(name, mode).dataBytes - 2;
 
-export function packMessage(message, name = 'M') {
-  const bytes = toBytes(message), size = level(name).dataBytes;
+export function packMessage(message, name = 'M', mode = 'mono') {
+  const bytes = toBytes(message), size = level(name, mode).dataBytes;
   if (bytes.length > size - 2)
-    throw new RangeError(`message is ${bytes.length} bytes, but level ${name} holds at most ${size - 2}`);
+    throw new RangeError(`message is ${bytes.length} bytes, but ${mode === 'color' ? 'colour ' : ''}level ${name} holds at most ${size - 2}`);
   const data = new Uint8Array(size);
   data[0] = KIND.MESSAGE;
   data[1] = bytes.length;
