@@ -6,6 +6,9 @@ import { parseData } from './data.js';
 const KEEP_CHECKED = 16;
 // Window size (fraction of the short side) and darkness ratio for each attempt.
 const PASSES = [[16, 0.85], [8, 0.8], [30, 0.9]];
+// Light-on-dark codes start with the large window, which copes best with blur, and stop early
+// when it finds fewer than two targets, so a frame with no code costs about a quarter more.
+const INVERTED_PASSES = [PASSES[1], PASSES[2], PASSES[0]];
 // Each cell is sampled at its centre and at four nearby points; the majority wins.
 const SAMPLES = [[0, 0], [5, 0], [-5, 0], [0, 0.22], [0, -0.22]];
 
@@ -178,14 +181,15 @@ function toGray(image, width, height) {
   return { gray, w, h };
 }
 
-// Tries each window size and ratio in passes, on gray as it is or inverted (light code on dark).
-function search(gray, w, h, passes, inverted) {
+// Tries each window size and ratio, on gray as it is or inverted (light code on dark).
+function search(gray, w, h, inverted) {
   if (inverted) gray = gray.map(v => 255 - v);
   const sum = integral(gray, w, h), short = Math.min(w, h);
-  for (const [div, ratio] of passes) {
+  for (const [pass, [div, ratio]] of (inverted ? INVERTED_PASSES : PASSES).entries()) {
     const img = { gray, sum, w, h, ratio, half: Math.max(6, Math.round(short / div)) };
     const targets = findTargets(components(binarize(img), w, h)).slice(0, 8);
     const n = targets.length;
+    if (inverted && pass === 0 && n < 2) return null;
     for (let a = 0; a < n - 3; a++) for (let b = a + 1; b < n - 2; b++)
       for (let c = b + 1; c < n - 1; c++) for (let d = c + 1; d < n; d++) {
         const quad = [targets[a], targets[b], targets[c], targets[d]];
@@ -202,8 +206,7 @@ function search(gray, w, h, passes, inverted) {
 // or null if no code is found. targets: the four target centres in pixels.
 export function read(image, width, height) {
   const { gray, w, h } = toGray(image, width, height);
-  // Light-on-dark codes get one pass only, so a frame with no code costs a third more, not double.
-  return search(gray, w, h, PASSES, false) ?? search(gray, w, h, PASSES.slice(0, 1), true);
+  return search(gray, w, h, false) ?? search(gray, w, h, true);
 }
 
 // Version 1 interface: returns the data bytes (75 for a version 1 code), or null.
